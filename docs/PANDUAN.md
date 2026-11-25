@@ -11,11 +11,13 @@ Proyek dibuat dengan Flutter **3.50.2 stable** (Dart 3.14). Cek dengan `flutter 
 
 ### b. Token Global Fishing Watch
 1. Daftar di https://globalfishingwatch.org/our-apis/ lalu buat token di https://globalfishingwatch.org/our-apis/tokens.
-2. Token **tidak pernah** ditulis di kode. Kirim saat menjalankan:
+2. Token **tidak pernah** ditulis di kode. Salin `env.example.json` menjadi `env.json` (sudah diabaikan Git) lalu isi tokenmu. Cek dengan `git check-ignore -v env.json`.
+3. Jalankan:
    ```bash
-   flutter run --dart-define=GFW_TOKEN=tokenmu
+   flutter run --dart-define-from-file=env.json
    ```
-3. Tanpa token, aplikasi tetap jalan tetapi Beranda menampilkan "Token API belum diatur".
+   Di VS Code cukup tekan F5: `.vscode/launch.json` sudah memakai `env.json`. Di Android Studio isi **Run → Edit Configurations → Additional run args** dengan `--dart-define-from-file=env.json`.
+4. Tanpa token, aplikasi tetap jalan tetapi Beranda menampilkan "Token API belum diatur".
 
 ### c. Firebase
 1. Buat proyek di https://console.firebase.google.com (paket Spark gratis).
@@ -46,7 +48,7 @@ Syarat tugas: minimal 15 commit dalam minimal 3 minggu berbeda. Teruskan commit 
 ## 2. Build APK rilis
 
 ```bash
-flutter build apk --release --dart-define=GFW_TOKEN=tokenmu
+flutter build apk --release --dart-define-from-file=env.json
 ```
 Hasil: `build/app/outputs/flutter-apk/app-release.apk`. Ganti namanya menjadi `AppMob-UAS-2411532017-AchmadAbidyR.apk`, pasang di HP, lalu buka tanpa `flutter run`.
 
@@ -118,9 +120,12 @@ Base URL `https://gateway.api.globalfishingwatch.org/v3`, header `Authorization:
 GET /events?datasets[0]=public-global-fishing-events:latest
            &datasets[1]=public-global-encounters-events:latest
            &datasets[2]=public-global-port-visits-events:latest
-           &flags[0]=IDN&start-date=2026-11-06&end-date=2026-12-06
-           &limit=20&offset=0
+           &flags[0]=IDN&start-date=2026-12-03&end-date=2026-12-10
+           &time-filter-mode=START-DATE&limit=20&offset=24174
 ```
+Dua hal penting tentang API ini (diuji ke API asli, Desember 2026):
+- **`time-filter-mode=START-DATE`.** Bawaannya `OVERLAP`: semua event yang bersinggungan dengan rentang ikut terkirim, termasuk kapal yang tercatat tertambat di pelabuhan sejak 2016. Dengan `START-DATE`, hanya event yang dimulai di dalam rentang yang dikirim. Nama parameter wajib huruf kecil dengan tanda hubung; `timeFilterMode` dan `maxDuration` ditolak dengan 422.
+- **Urutan dari yang terlama.** API tidak punya parameter pengurutan. Karena itu `EventsProvider` meminta 1 item dulu untuk membaca `total` (`countEvents`), lalu mengambil halaman dari belakang (`offset = total − 20`) dan membalik urutannya, sehingga yang terbaru tampil di atas. Gulir ke bawah memuat 20 event yang lebih lama.
 Contoh respons (dipersingkat):
 ```json
 {
@@ -182,7 +187,7 @@ shared_preferences: `dark_mode` (bool), `range_days` (int: 7, 30, 90).
 
 ## 8. Fitur Terdekat: cara kerja dan batasannya
 
-GFW tidak menyediakan filter "dalam radius X km" untuk GET. `NearbyProvider` mengambil hingga 100 aktivitas terbaru (5 halaman × 20), menghitung jarak tiap aktivitas ke lokasi HP dengan rumus Haversine (`utils/geo.dart`), lalu menyaring dan mengurutkan di HP. Akibatnya aktivitas yang lebih lama dari 100 data terbaru tidak ikut dihitung. Tulis ini di bagian Kendala laporan.
+GFW tidak menyediakan filter "dalam radius X km" untuk GET. `NearbyProvider` mengambil hingga 1.000 aktivitas terbaru (5 halaman × 200, dari belakang seperti Beranda), menghitung jarak tiap aktivitas ke lokasi HP dengan rumus Haversine (`utils/geo.dart`), lalu menyaring dan mengurutkan di HP. 1.000 aktivitas terbaru se-Indonesia hanya mencakup sekitar 10 jam terakhir data, jadi daerah yang sepi kapal bisa kosong. Uji dengan API asli: Jakarta 89 aktivitas dalam 100 km, Padang 6. Tulis ini di bagian Kendala laporan.
 
 ## 9. Penjelasan singkat per file
 

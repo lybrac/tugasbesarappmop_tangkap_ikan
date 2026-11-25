@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 
 import '../models/fishing_event.dart';
@@ -19,7 +21,7 @@ enum EventFilter {
 /// Data aktivitas di Beranda: status, filter, rentang hari, dan paginasi.
 class EventsProvider extends ChangeNotifier {
   EventsProvider(this._api, {DateTime Function()? now})
-      : _now = now ?? DateTime.now;
+    : _now = now ?? DateTime.now;
 
   /// Data GFW tertunda sekitar 3 hari, jadi rentang berakhir 4 hari lalu.
   static const int dataDelayDays = 4;
@@ -33,7 +35,10 @@ class EventsProvider extends ChangeNotifier {
   String? _errorMessage;
   EventFilter _filter = EventFilter.all;
   int _rangeDays = 30;
-  int? _nextOffset;
+
+  /// Banyaknya event lebih lama yang belum dimuat. API mengurutkan dari
+  /// yang terlama, jadi daftar dimuat dari belakang agar terbaru di atas.
+  int _olderCount = 0;
   bool _isLoadingMore = false;
   bool _loadMoreFailed = false;
 
@@ -42,14 +47,17 @@ class EventsProvider extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   EventFilter get filter => _filter;
   int get rangeDays => _rangeDays;
-  bool get hasMore => _nextOffset != null;
+  bool get hasMore => _olderCount > 0;
   bool get isLoadingMore => _isLoadingMore;
   bool get loadMoreFailed => _loadMoreFailed;
 
   DateTime get _end {
     final today = _now();
-    return DateTime(today.year, today.month, today.day)
-        .subtract(const Duration(days: dataDelayDays));
+    return DateTime(
+      today.year,
+      today.month,
+      today.day,
+    ).subtract(const Duration(days: dataDelayDays));
   }
 
   DateTime get _start => _end.subtract(Duration(days: _rangeDays));
@@ -62,18 +70,16 @@ class EventsProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final page = await _api.fetchEvents(
+      _olderCount = await _api.countEvents(
         types: _filter.types,
         start: _start,
         end: _end,
-        limit: pageSize,
       );
-      _items = page.items;
-      _nextOffset = page.nextOffset;
+      _items = await _fetchOlderPage();
       _status = _items.isEmpty ? LoadStatus.empty : LoadStatus.data;
     } on GfwException catch (e) {
       _items = [];
-      _nextOffset = null;
+      _olderCount = 0;
       _errorMessage = e.message;
       _status = LoadStatus.error;
     }
@@ -83,25 +89,16 @@ class EventsProvider extends ChangeNotifier {
   /// Dipanggil RefreshIndicator (tarik ke bawah).
   Future<void> refresh() => load();
 
-  /// Infinite scroll: ambil halaman berikutnya bila masih ada.
+  /// Infinite scroll: ambil halaman berikutnya (yang lebih lama) bila ada.
   Future<void> loadMore() async {
-    final offset = _nextOffset;
-    if (offset == null || _isLoadingMore || _status != LoadStatus.data) return;
+    if (!hasMore || _isLoadingMore || _status != LoadStatus.data) return;
 
     _isLoadingMore = true;
     _loadMoreFailed = false;
     notifyListeners();
 
     try {
-      final page = await _api.fetchEvents(
-        types: _filter.types,
-        start: _start,
-        end: _end,
-        limit: pageSize,
-        offset: offset,
-      );
-      _items = [..._items, ...page.items];
-      _nextOffset = page.nextOffset;
+      _items = [..._items, ...await _fetchOlderPage()];
     } on GfwException {
       _loadMoreFailed = true;
     }
@@ -120,5 +117,21 @@ class EventsProvider extends ChangeNotifier {
     if (days == _rangeDays) return;
     _rangeDays = days;
     if (_status != LoadStatus.initial) await load();
+  }
+
+  /// Ambil [pageSize] event tepat sebelum yang sudah dimuat, lalu balik
+  /// urutannya agar yang terbaru tampil paling atas.
+  Future<List<FishingEvent>> _fetchOlderPage() async {
+    if (_olderCount <= 0) return [];
+    final offset = max(0, _olderCount - pageSize);
+    final page = await _api.fetchEvents(
+      types: _filter.types,
+      start: _start,
+      end: _end,
+      limit: _olderCount - offset,
+      offset: offset,
+    );
+    _olderCount = offset;
+    return page.items.reversed.toList();
   }
 }

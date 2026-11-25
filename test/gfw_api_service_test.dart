@@ -11,13 +11,13 @@ final _start = DateTime(2026, 11, 1);
 final _end = DateTime(2026, 12, 1);
 
 Map<String, dynamic> _event(String id) => {
-      'id': id,
-      'type': 'fishing',
-      'start': '2026-11-20T00:00:00.000Z',
-      'end': '2026-11-20T05:00:00.000Z',
-      'position': {'lat': '-1.0', 'lon': '100.0'},
-      'vessel': {'id': 'v$id', 'name': 'KM $id', 'flag': 'IDN'},
-    };
+  'id': id,
+  'type': 'fishing',
+  'start': '2026-11-20T00:00:00.000Z',
+  'end': '2026-11-20T05:00:00.000Z',
+  'position': {'lat': '-1.0', 'lon': '100.0'},
+  'vessel': {'id': 'v$id', 'name': 'KM $id', 'flag': 'IDN'},
+};
 
 GfwApiService _serviceReturning(int status, [Object body = const {}]) {
   return GfwApiService(
@@ -38,8 +38,13 @@ void main() {
     );
     await expectLater(
       api.fetchEvents(types: [EventType.fishing], start: _start, end: _end),
-      throwsA(isA<GfwException>().having(
-          (e) => e.message, 'message', startsWith('Token API belum diatur'))),
+      throwsA(
+        isA<GfwException>().having(
+          (e) => e.message,
+          'message',
+          startsWith('Token API belum diatur'),
+        ),
+      ),
     );
     expect(called, isFalse);
   });
@@ -73,7 +78,10 @@ void main() {
     expect(page.nextOffset, 20);
     final url = Uri.decodeFull(requested.toString());
     expect(url, contains('datasets[0]=public-global-fishing-events:latest'));
-    expect(url, contains('datasets[1]=public-global-port-visits-events:latest'));
+    expect(
+      url,
+      contains('datasets[1]=public-global-port-visits-events:latest'),
+    );
     expect(url, contains('flags[0]=IDN'));
     expect(url, contains('start-date=2026-11-01'));
     expect(url, contains('end-date=2026-12-01'));
@@ -84,8 +92,11 @@ void main() {
     final api = _serviceReturning(200, {
       'entries': [_event('a')],
     });
-    final page =
-        await api.fetchEvents(types: [EventType.fishing], start: _start, end: _end);
+    final page = await api.fetchEvents(
+      types: [EventType.fishing],
+      start: _start,
+      end: _end,
+    );
     expect(page.nextOffset, isNull);
   });
 
@@ -100,9 +111,11 @@ void main() {
         final api = _serviceReturning(status);
         await expectLater(
           api.fetchEvents(types: [EventType.fishing], start: _start, end: _end),
-          throwsA(isA<GfwException>()
-              .having((e) => e.message, 'message', startsWith(message))
-              .having((e) => e.statusCode, 'statusCode', status)),
+          throwsA(
+            isA<GfwException>()
+                .having((e) => e.message, 'message', startsWith(message))
+                .having((e) => e.statusCode, 'statusCode', status),
+          ),
         );
       });
     });
@@ -115,8 +128,13 @@ void main() {
     );
     await expectLater(
       api.searchVessels('sinar'),
-      throwsA(isA<GfwException>()
-          .having((e) => e.message, 'message', startsWith('Tidak ada koneksi internet'))),
+      throwsA(
+        isA<GfwException>().having(
+          (e) => e.message,
+          'message',
+          startsWith('Tidak ada koneksi internet'),
+        ),
+      ),
     );
   });
 
@@ -131,8 +149,13 @@ void main() {
     );
     await expectLater(
       api.searchVessels('sinar'),
-      throwsA(isA<GfwException>()
-          .having((e) => e.message, 'message', startsWith('Koneksi terlalu lama'))),
+      throwsA(
+        isA<GfwException>().having(
+          (e) => e.message,
+          'message',
+          startsWith('Koneksi terlalu lama'),
+        ),
+      ),
     );
   });
 
@@ -147,9 +170,9 @@ void main() {
             'entries': [
               {
                 'selfReportedInfo': [
-                  {'id': 'x1', 'shipname': 'SINAR LAUT', 'flag': 'IDN'}
+                  {'id': 'x1', 'shipname': 'SINAR LAUT', 'flag': 'IDN'},
                 ],
-              }
+              },
             ],
           }),
           200,
@@ -161,5 +184,30 @@ void main() {
     final url = Uri.decodeFull(requested.toString());
     expect(url, contains('query=sinar'));
     expect(url, contains('datasets[0]=public-global-vessel-identity:latest'));
+  });
+
+  test('hanya event yang dimulai di rentang (time-filter-mode)', () async {
+    late Uri requested;
+    final api = GfwApiService(
+      token: 'tes',
+      client: MockClient((req) async {
+        requested = req.url;
+        return http.Response(
+          jsonEncode({
+            'entries': [_event('a')],
+            'total': 24194,
+          }),
+          200,
+        );
+      }),
+    );
+    final total = await api.countEvents(
+      types: [EventType.portVisit],
+      start: _start,
+      end: _end,
+    );
+    expect(total, 24194);
+    expect(requested.queryParameters['time-filter-mode'], 'START-DATE');
+    expect(requested.queryParameters['limit'], '1');
   });
 }

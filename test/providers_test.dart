@@ -13,40 +13,44 @@ import 'fakes.dart';
 
 void main() {
   group('EventsProvider', () {
-    test('ada data → status data', () async {
-      final p = EventsProvider(FakeGfwApi(pages: [
-        [fakeEvent('a'), fakeEvent('b')]
-      ]));
+    test('ada data → status data, terbaru di atas', () async {
+      final p = EventsProvider(
+        FakeGfwApi(events: [fakeEvent('lama'), fakeEvent('baru')]),
+      );
       await p.load();
       expect(p.status, LoadStatus.data);
-      expect(p.items.length, 2);
+      expect(p.items.map((e) => e.id), ['baru', 'lama']);
     });
 
     test('tanpa data → status empty', () async {
-      final p = EventsProvider(FakeGfwApi(pages: [[]]));
+      final p = EventsProvider(FakeGfwApi());
       await p.load();
       expect(p.status, LoadStatus.empty);
     });
 
     test('error → status error dengan pesan dari service', () async {
       final p = EventsProvider(
-          FakeGfwApi(error: const GfwException('Tidak ada koneksi internet.')));
+        FakeGfwApi(error: const GfwException('Tidak ada koneksi internet.')),
+      );
       await p.load();
       expect(p.status, LoadStatus.error);
       expect(p.errorMessage, 'Tidak ada koneksi internet.');
     });
 
-    test('loadMore menambah item lalu berhenti di halaman terakhir', () async {
-      final api = FakeGfwApi(pages: [
-        [fakeEvent('a')],
-        [fakeEvent('b')],
-      ]);
+    test('loadMore memuat yang lebih lama lalu berhenti', () async {
+      // 25 event: e0 paling lama, e24 paling baru.
+      final api = FakeGfwApi(
+        events: [for (var i = 0; i < 25; i++) fakeEvent('e$i')],
+      );
       final p = EventsProvider(api);
       await p.load();
+      expect(p.items.length, 20);
+      expect(p.items.first.id, 'e24');
       expect(p.hasMore, isTrue);
 
       await p.loadMore();
-      expect(p.items.map((e) => e.id), ['a', 'b']);
+      expect(p.items.length, 25);
+      expect(p.items.last.id, 'e0');
       expect(p.hasMore, isFalse);
 
       await p.loadMore();
@@ -54,9 +58,7 @@ void main() {
     });
 
     test('ganti filter memuat ulang', () async {
-      final api = FakeGfwApi(pages: [
-        [fakeEvent('a')]
-      ]);
+      final api = FakeGfwApi(events: [fakeEvent('a')]);
       final p = EventsProvider(api);
       await p.load();
       await p.setFilter(EventFilter.portVisit);
@@ -76,7 +78,9 @@ void main() {
     });
 
     test('ketikan cepat hanya memanggil API sekali (debounce)', () async {
-      final api = FakeGfwApi(vessels: [const Vessel(id: 'x', name: 'SINAR')]);
+      final api = FakeGfwApi(
+        vessels: [const Vessel(id: 'x', name: 'SINAR')],
+      );
       final p = SearchProvider(api, debounce: const Duration(milliseconds: 30));
       p.onQueryChanged('sin');
       p.onQueryChanged('sina');
@@ -97,9 +101,7 @@ void main() {
 
     test('menyaring per radius dan mengurutkan dari yang terdekat', () async {
       final p = NearbyProvider(
-        FakeGfwApi(pages: [
-          [far, noPosition, near]
-        ]),
+        FakeGfwApi(events: [far, noPosition, near]),
         FakeLocation(padang),
       );
       await p.load();
@@ -126,7 +128,10 @@ void main() {
       final db = FakeDatabase();
       final p = WatchlistProvider(db);
       final v = SavedVessel(
-          vesselId: 'v1', name: 'KM A', savedAt: DateTime(2026, 12, 1));
+        vesselId: 'v1',
+        name: 'KM A',
+        savedAt: DateTime(2026, 12, 1),
+      );
 
       await p.toggle(v);
       expect(p.isSaved('v1'), isTrue);
@@ -139,8 +144,13 @@ void main() {
 
     test('updateNote mengubah catatan', () async {
       final p = WatchlistProvider(FakeDatabase());
-      await p.toggle(SavedVessel(
-          vesselId: 'v1', name: 'KM A', savedAt: DateTime(2026, 12, 1)));
+      await p.toggle(
+        SavedVessel(
+          vesselId: 'v1',
+          name: 'KM A',
+          savedAt: DateTime(2026, 12, 1),
+        ),
+      );
       await p.updateNote('v1', 'baru');
       expect(p.items.single.note, 'baru');
     });

@@ -21,10 +21,10 @@ FishingEvent fakeEvent(String id, {double? lat = -1.0, double? lon = 100.0}) =>
 
 /// API palsu: tidak pernah memakai jaringan.
 class FakeGfwApi implements GfwApiService {
-  FakeGfwApi({this.pages = const [], this.error, this.vessels = const []});
+  FakeGfwApi({this.events = const [], this.error, this.vessels = const []});
 
-  /// Halaman yang dikembalikan berurutan untuk offset 0, 20, 40, ...
-  List<List<FishingEvent>> pages;
+  /// Semua event, terurut dari yang terlama seperti API asli.
+  List<FishingEvent> events;
   GfwException? error;
   List<Vessel> vessels;
 
@@ -47,10 +47,23 @@ class FakeGfwApi implements GfwApiService {
   }) async {
     eventCalls++;
     if (error != null) throw error!;
-    final index = offset ~/ limit;
-    final items = index < pages.length ? pages[index] : <FishingEvent>[];
-    final hasNext = index + 1 < pages.length;
-    return EventsPage(items: items, nextOffset: hasNext ? offset + limit : null);
+    final from = offset.clamp(0, events.length);
+    final to = (offset + limit).clamp(0, events.length);
+    return EventsPage(
+      items: events.sublist(from, to),
+      nextOffset: to < events.length ? to : null,
+      total: events.length,
+    );
+  }
+
+  @override
+  Future<int> countEvents({
+    required List<EventType> types,
+    required DateTime start,
+    required DateTime end,
+  }) async {
+    if (error != null) throw error!;
+    return events.length;
   }
 
   @override
@@ -80,11 +93,12 @@ class FakeDatabase implements DatabaseService {
   String get path => ':memory:';
 
   @override
-  Future<List<SavedVessel>> getAll() async => rows.values.toList()
-    ..sort((a, b) => b.savedAt.compareTo(a.savedAt));
+  Future<List<SavedVessel>> getAll() async =>
+      rows.values.toList()..sort((a, b) => b.savedAt.compareTo(a.savedAt));
 
   @override
-  Future<void> upsert(SavedVessel vessel) async => rows[vessel.vesselId] = vessel;
+  Future<void> upsert(SavedVessel vessel) async =>
+      rows[vessel.vesselId] = vessel;
 
   @override
   Future<void> updateNote(String vesselId, String note) async {

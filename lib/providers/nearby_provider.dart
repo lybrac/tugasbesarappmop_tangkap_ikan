@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 
 import '../models/fishing_event.dart';
@@ -12,15 +14,16 @@ typedef NearbyItem = ({FishingEvent event, double km});
 /// Aktivitas terdekat dari lokasi HP.
 ///
 /// GFW tidak punya filter radius untuk GET, jadi provider ini mengambil
-/// hingga [maxPages] × 20 aktivitas terbaru, menghitung jaraknya dengan
-/// Haversine, lalu menyaring dan mengurutkan di HP.
+/// hingga [maxPages] × [pageSize] aktivitas terbaru, menghitung jaraknya
+/// dengan Haversine, lalu menyaring dan mengurutkan di HP.
 class NearbyProvider extends ChangeNotifier {
   NearbyProvider(this._api, this._location, {DateTime Function()? now})
-      : _now = now ?? DateTime.now;
+    : _now = now ?? DateTime.now;
 
   static const List<int> radiusOptions = [50, 100, 200];
   static const int maxPages = 5;
-  static const int rangeDays = 30;
+  static const int pageSize = 200;
+  static const int rangeDays = 7;
 
   final GfwApiService _api;
   final LocationService _location;
@@ -108,22 +111,31 @@ class NearbyProvider extends ChangeNotifier {
 
   Future<List<FishingEvent>> _fetchRecent() async {
     final today = _now();
-    final end = DateTime(today.year, today.month, today.day)
-        .subtract(const Duration(days: EventsProvider.dataDelayDays));
+    final end = DateTime(
+      today.year,
+      today.month,
+      today.day,
+    ).subtract(const Duration(days: EventsProvider.dataDelayDays));
     final start = end.subtract(const Duration(days: rangeDays));
 
+    // API mengurutkan dari yang terlama: ambil dari belakang (terbaru).
+    var olderCount = await _api.countEvents(
+      types: EventFilter.all.types,
+      start: start,
+      end: end,
+    );
     final all = <FishingEvent>[];
-    int? offset = 0;
-    for (var page = 0; page < maxPages && offset != null; page++) {
+    for (var page = 0; page < maxPages && olderCount > 0; page++) {
+      final offset = max(0, olderCount - pageSize);
       final result = await _api.fetchEvents(
         types: EventFilter.all.types,
         start: start,
         end: end,
-        limit: EventsProvider.pageSize,
+        limit: olderCount - offset,
         offset: offset,
       );
       all.addAll(result.items);
-      offset = result.nextOffset;
+      olderCount = offset;
     }
     return all;
   }

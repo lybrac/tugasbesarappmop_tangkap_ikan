@@ -22,7 +22,8 @@ Butuh Flutter stable 3.50 atau lebih baru (proyek memakai `package:material_ui`)
 ```bash
 flutter pub get
 flutterfire configure          # sekali, untuk proyek Firebase milikmu
-flutter run --dart-define=GFW_TOKEN=<token Global Fishing Watch>
+copy env.example.json env.json   # lalu isi token Global Fishing Watch
+flutter run --dart-define-from-file=env.json
 ```
 
 Langkah lengkap ada di [docs/PANDUAN.md](docs/PANDUAN.md).
