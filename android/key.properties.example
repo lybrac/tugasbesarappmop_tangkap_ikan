@@ -1,0 +1,7 @@
+# Salin berkas ini menjadi android/key.properties lalu isi nilainya.
+# key.properties dan berkas .jks sudah ada di .gitignore: JANGAN di-commit.
+storePassword=ganti_dengan_password_keystore
+keyPassword=ganti_dengan_password_key
+keyAlias=upload
+# Path relatif dari folder android/app, atau path absolut.
+storeFile=../upload-keystore.jks

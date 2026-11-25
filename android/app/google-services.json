@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "385214565333",
+    "project_id": "cariikan-2017-abidy",
+    "storage_bucket": "cariikan-2017-abidy.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:385214565333:android:2cf4ad11aa431e503dcb5c",
+        "android_client_info": {
+          "package_name": "dev.appmob.abidy.cariikan_2017"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAOwp1H0TPWegGWNWzgJjOf9FdBiYArwWI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
